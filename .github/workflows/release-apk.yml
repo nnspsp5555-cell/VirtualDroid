@@ -1,0 +1,32 @@
+name: Release APK
+on:
+  workflow_run:
+    workflows: ["Build APK from ZIP"]
+    types: [completed]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out
+      - name: Collect APK
+        run: |
+          find out -name '*.zip' -exec unzip -o {} -d out/unz \; || true
+          mkdir -p dist
+          find out -name '*.apk' -exec cp {} dist/ \;
+          ls -la dist
+          test -n "$(ls dist/*.apk 2>/dev/null)"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.event.workflow_run.run_number }}
+          name: APK من البناء ${{ github.event.workflow_run.run_number }}
+          prerelease: true
+          target_commitish: ${{ github.event.workflow_run.head_sha }}
+          files: dist/*.apk
